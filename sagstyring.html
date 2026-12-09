@@ -372,7 +372,7 @@ td.num{color:var(--muted);font-size:0.78rem}
               <th><select class="col-filter" id="filterAnsvarlig" onchange="applyColFilter('ansvarlig_medarbejder',this.value)"><option value="">Alle ansvarlige</option></select></th>
               <th><select class="col-filter" id="filterStatus" onchange="applyColFilter('ordrestatus',this.value)"><option value="">Alle statusser</option></select></th>
               <th><select class="col-filter" id="filterFag" onchange="applyColFilter('fag',this.value)"><option value="">Alle fag</option><option>Tømrer</option><option>Murer</option><option>Maler</option><option>Kloak</option><option>Kontor</option></select></th>
-              <th><select class="col-filter" id="filterIvaStatus" onchange="applyColFilter('iva_status',this.value)"><option value="">Alle</option><option>Tilbud</option><option>Afv. kunden</option><option>Afv. UE</option><option>Afventer FS</option><option>Planlægges</option><option>Udføres</option><option>Faktura</option></select></th>
+              <th><select class="col-filter" id="filterIvaStatus" onchange="applyColFilter('iva_status',this.value)"><option value="">Alle</option><option>Tilbud</option><option>Afv. kunden</option><option>Afv. UE</option><option>Afventer FS</option><option>Planlægges</option><option>Udføres</option><option>Klargør til fak.</option><option>Faktura</option></select></th>
               <th style="background:var(--red-dark)"></th><th style="background:var(--red-dark)"></th><th style="background:var(--red-dark);width:44px;text-align:center"><span style="color:var(--text);font-size:14px;opacity:0.5">▼</span></th>
             </tr>
           </thead>
@@ -1177,7 +1177,7 @@ const FAG_STYLES = {
 };
 
 function ivaStatusDropdown(sagId, currentStatus){
-  const options = ['', 'Tilbud', 'Afv. kunden', 'Afv. UE', 'Afventer FS', 'Planlægges', 'Udføres', 'Faktura'];
+  const options = ['', 'Tilbud', 'Afv. kunden', 'Afv. UE', 'Afventer FS', 'Planlægges', 'Udføres', 'Klargør til fak.', 'Faktura'];
   const styles = {
     'Tilbud':      {bg:'#B81C2B', color:'#fff', border:'#B81C2B'},
     'Afv. UE':     {bg:'#6B7280', color:'#fff', border:'#6B7280'},
@@ -1185,6 +1185,7 @@ function ivaStatusDropdown(sagId, currentStatus){
     'Afventer FS': {bg:'#0891b2', color:'#fff', border:'#0891b2'},
     'Planlægges':  {bg:'#ea580c', color:'#fff', border:'#ea580c'},
     'Udføres':     {bg:'#1D4ED8', color:'#fff', border:'#1D4ED8'},
+    'Klargør til fak.': {bg:'#CA8A04', color:'#fff', border:'#CA8A04'},
     'Faktura':     {bg:'#16a34a', color:'#fff', border:'#16a34a'},
   };
   const s = styles[currentStatus] || {};
