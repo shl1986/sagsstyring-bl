@@ -401,6 +401,12 @@ td.num{color:var(--muted);font-size:0.78rem}
         </div>
         <div id="inviteResult" style="margin-top:8px;font-size:0.82rem;display:none"></div>
       </div>
+      <div class="admin-card" style="margin-top:16px">
+        <h2>Forbindelse til Minuba</h2>
+        <p style="font-size:0.85rem;color:var(--muted);margin:0 0 12px">Log ind i Minuba én gang for at give sagsstyringen skrivebeskyttet adgang til ordrer. Bagefter hentes data automatisk.</p>
+        <button class="btn btn-primary" onclick="connectMinuba()">Forbind til Minuba</button>
+        <div id="minubaConnectResult" style="margin-top:8px;font-size:0.82rem;display:none"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -635,16 +641,14 @@ async function loadSager(){
 }
 
 // ── FILE UPLOAD & SYNC ─────────────────────────────────────────────────────
-const MINUBA_API = 'https://app.minuba.dk/api/v2';
-const MINUBA_KEY = 'S1j2o8I7f1ZgF22n4c2sjDVMPD0g5lGe';
 
 async function syncMinuba(){
   showSync('Henter data fra Minuba...', 'ok');
   try {
     const res = await fetch('/.netlify/functions/minuba-sync', {
       method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({token: currentUser.access_token})
+      headers: {'Content-Type':'application/json','Authorization':'Bearer '+currentUser.access_token},
+      body: '{}'
     });
     if(!res.ok){
       const e = await res.json();
@@ -681,17 +685,23 @@ async function syncMinuba(){
       if(!upsertRes.ok){ const e=await upsertRes.json(); throw new Error(e.message||'Upsert fejlede'); }
     }
 
-    // Remove orders no longer in Minuba
+    // Sager der ikke længere er i Minuba (lukkede/afviste) arkiveres – præcis som ved CSV-upload
     const newIds = new Set(data.orders.map(r=>r.ordrenummer));
-    const toDelete = (existing||[]).map(r=>r.ordrenummer).filter(id=>!newIds.has(id));
-    for(const id of toDelete){
-      await fetch(SUPA_URL+'/rest/v1/sager?ordrenummer=eq.'+encodeURIComponent(id), {
-        method:'DELETE', headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+currentUser.access_token}
-      });
+    const toArchive = (existing||[]).filter(r => !newIds.has(r.ordrenummer) && (r.ordrestatus||'').toLowerCase() !== 'arkiveret');
+    const archivePercent = toArchive.length / Math.max((existing||[]).length, 1) * 100;
+    if(archivePercent > 10 && toArchive.length > 5){
+      if(!confirm(`⚠️ Advarsel!\n\nMinuba returnerede ${data.orders.length} ordrer.\nDatabasen har ${(existing||[]).length} sager.\n\n${toArchive.length} sager (${Math.round(archivePercent)}%) er ikke med og vil blive arkiveret.\n\nKlik OK for at fortsætte, eller Annullér for at stoppe.`)){
+        showSync('Synkronisering annulleret — arkivering er ikke udført.', 'err');
+        await loadSager();
+        return;
+      }
+    }
+    for(const r of toArchive){
+      await api('/rest/v1/sager?ordrenummer=eq.'+encodeURIComponent(r.ordrenummer), 'PATCH', {ordrestatus: 'Arkiveret'}, currentUser.access_token);
     }
 
     await loadSager();
-    showSync(`✓ ${data.orders.length} sager hentet fra Minuba · ${toDelete.length} fjernet`, 'ok');
+    showSync(`✓ ${data.orders.length} sager hentet fra Minuba` + (toArchive.length ? ` · ${toArchive.length} arkiveret` : ''), 'ok');
   } catch(e){
     showSync('Fejl: ' + e.message, 'err');
     console.error(e);
@@ -1922,6 +1932,22 @@ async function loadUsers(){
         <td>${u.id!==currentUser.user.id?`<button class="btn btn-sm" style="border:1px solid var(--border);background:none;cursor:pointer" onclick="deleteUser('${u.id}','${esc(u.email)}')">Fjern</button>`:'(dig)'}</td>
       </tr>`).join('');
   } catch(e){ tbody.innerHTML='<tr><td colspan="4">Fejl: '+e.message+'</td></tr>'; }
+}
+
+async function connectMinuba(){
+  const out = document.getElementById('minubaConnectResult');
+  out.style.display = 'block'; out.style.color = 'var(--muted)'; out.textContent = 'Sender dig videre til Minuba...';
+  try {
+    const r = await fetch('/.netlify/functions/minuba-connect', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + currentUser.access_token }
+    });
+    const d = await r.json();
+    if(!r.ok || !d.url) throw new Error(d.error || ('HTTP ' + r.status));
+    window.top.location.href = d.url;
+  } catch(e){
+    out.style.color = 'var(--red)'; out.textContent = 'Fejl: ' + e.message;
+  }
 }
 
 async function inviteUser(){

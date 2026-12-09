@@ -1,76 +1,91 @@
-const MINUBA_KEY = process.env.MINUBA_API_KEY;
-const MINUBA_BASE = 'https://app.minuba.dk/api/v2';
+// Henter ordrer fra Minuba (OAuth, skrivebeskyttet) og returnerer dem i sagsstyringens format.
+// Selve skrivningen til databasen sker i browseren, som før.
+const { getAccessToken, fetchAll, requireUser, requireAdmin } = require('../lib/minuba');
+
+// Minubas state -> den status sagsstyringen kender fra CSV-eksporten.
+// Bemærk: Minuba returnerer som standard IKKE lukkede og afviste ordrer.
+const STATE_LABEL = {
+  PROPOSALDRAFT: 'Kladde', PROPOSAL: 'Tilbud', ORDERDRAFT: 'Kladde',
+  NEW: 'Ny', STARTED: 'Igang', DELAYED: 'Udsat',
+  COMPLETED: 'Færdigmeldt', CLOSED: 'Lukket', REJECTED: 'Afvist',
+};
+const stateLabel = st => STATE_LABEL[String(st||'').toUpperCase().replace(/_/g, '')] || String(st||'');
+
+// ISO 8601 -> "DD/MM/YYYY HH:MM" i dansk tid (formatet sagsstyringen allerede forstår)
+const dkFmt = new Intl.DateTimeFormat('da-DK', {
+  timeZone: 'Europe/Copenhagen', day: '2-digit', month: '2-digit', year: 'numeric',
+  hour: '2-digit', minute: '2-digit', hour12: false,
+});
+function fmtDK(iso){
+  if(!iso) return null;
+  const d = new Date(iso);
+  if(isNaN(d.getTime())) return null;
+  const p = Object.fromEntries(dkFmt.formatToParts(d).map(x => [x.type, x.value]));
+  return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
+}
+const byId = list => Object.fromEntries((list||[]).map(x => [x.id, x]));
+const txt  = v => (v === undefined || v === null) ? '' : String(v).trim();
 
 exports.handler = async (event) => {
-  if (event.httpMethod !== 'POST') {
-    return { statusCode: 405, body: JSON.stringify({ error: 'Method not allowed' }) };
-  }
-
-  if (!MINUBA_KEY) {
-    return { statusCode: 500, body: JSON.stringify({ error: 'MINUBA_API_KEY ikke konfigureret' }) };
-  }
-
+  if(event.httpMethod !== 'POST') return { statusCode: 405, body: JSON.stringify({ error: 'Method not allowed' }) };
+  const json = (code, obj) => ({ statusCode: code, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) });
   try {
-    const endpoints = [
-      `${MINUBA_BASE}/orders`,
-      `${MINUBA_BASE}/Order`,
-      `${MINUBA_BASE}/orders?limit=500`,
-      `${MINUBA_BASE}/orders?pageSize=500`,
-      `${MINUBA_BASE}/orders?take=500`,
-    ];
+    const auth = event.headers.authorization || event.headers.Authorization;
+    if(!(await requireUser(auth))) return json(401, { error: 'Log ind i sagsstyringen først' });
+    let body = {}; try { body = JSON.parse(event.body || '{}'); } catch(e){}
 
-    let allOrders = [];
-    let lastError = '';
+    const token = await getAccessToken();
+    const [orders, clients, addresses, users, departments, orderTypes] = await Promise.all([
+      fetchAll('/1/Order',     { forAllUsers: 'true' }, token),
+      fetchAll('/1/Client',    {}, token),
+      fetchAll('/1/Address',   { includeDeleted: 'true' }, token),
+      fetchAll('/1/User',      { includeDeleted: 'true' }, token),
+      fetchAll('/1/Department',{}, token),
+      fetchAll('/1/OrderType', {}, token),
+    ]);
 
-    for (const url of endpoints) {
-      try {
-        const res = await fetch(url, {
-          headers: { 'Accept': 'application/json', 'ApiKey': MINUBA_KEY }
-        });
-        const text = await res.text();
-        console.log(`URL: ${url} | Status: ${res.status} | Response: ${text.substring(0, 200)}`);
-        if (res.ok) {
-          const data = JSON.parse(text);
-          allOrders = Array.isArray(data) ? data : (data.orders || data.data || data.items || data.result || []);
-          break;
-        } else {
-          lastError = `${url}: HTTP ${res.status}: ${text}`;
-        }
-      } catch (e) {
-        lastError = `${url}: ${e.message}`;
-      }
+    // Fejlfinding: viser rå data for de første ordrer (kun admins)
+    if(body.probe){
+      if(!(await requireAdmin(auth))) return json(403, { error: 'Kun admins' });
+      return json(200, {
+        counts: { orders: orders.totalCount, clients: clients.totalCount, addresses: addresses.totalCount,
+                  users: users.totalCount, departments: departments.totalCount, orderTypes: orderTypes.totalCount },
+        orderKeys: Object.keys(orders.entities[0] || {}),
+        sampleOrders: orders.entities.slice(0, 3),
+        sampleClient: clients.entities[0] || null,
+        sampleAddress: addresses.entities[0] || null,
+        sampleUser: users.entities[0] || null,
+      });
     }
 
-    if (!allOrders.length && lastError) throw new Error(lastError);
+    if(!orders.entities.length) throw new Error('Minuba returnerede 0 ordrer – synkronisering stoppet for at undgå at arkivere alt');
 
-    const mapped = allOrders.map(o => ({
-      ordrenummer:           String(o.id || o.orderId || o.orderNumber || o.Id || o.OrderId || '').trim(),
-      kundenummer:           String(o.customerId || o.customerNumber || o.CustomerId || '').trim(),
-      kundenavn:             String(o.customerName || o.name || o.CustomerName || o.Name || '').trim(),
-      adresse:               String(o.deliveryAddress || o.address || o.contactAddress || o.DeliveryAddress || '').trim() || null,
-      postnr:                String(o.deliveryZip || o.zip || o.contactZip || o.DeliveryZip || '').trim() || null,
-      by:                    String(o.deliveryCity || o.city || o.contactCity || o.DeliveryCity || '').trim() || null,
-      ordreoverskrift:       String(o.subject || o.title || o.description || o.Subject || o.Title || '').trim(),
-      ordretype:             String(o.orderType || o.type || o.OrderType || o.Type || '').trim(),
-      ansvarlig_medarbejder: String(o.responsibleEmployee || o.responsible || o.ResponsibleEmployee || '').trim(),
-      afdeling:              String(o.department || o.Department || '').trim(),
-      ordrestatus:           String(o.status || o.orderStatus || o.Status || o.OrderStatus || '').trim(),
-      opfoelgningsnote:      String(o.followUpNote || o.note || o.FollowUpNote || o.Note || '').trim(),
-      oprettet_dato:         String(o.createdDate || o.created || o.CreatedDate || o.Created || '').trim() || null,
-    })).filter(o => o.ordrenummer);
+    const C = byId(clients.entities), A = byId(addresses.entities), U = byId(users.entities),
+          D = byId(departments.entities), T = byId(orderTypes.entities);
 
-    return {
-      statusCode: 200,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orders: mapped, total: mapped.length, raw_count: allOrders.length })
-    };
+    const mapped = orders.entities.map(o => {
+      const client = o.client || C[o.clientId] || {};
+      const addr   = o.deliveryAddress || A[o.deliveryAddressId] || o.contactAddress || A[o.contactAddressId] || {};
+      return {
+        ordrenummer:           txt(o.orderNumber),
+        kundenummer:           txt(client.clientNumber),
+        kundenavn:             txt(client.name),
+        adresse:               txt(addr.streetAddress) || null,
+        postnr:                txt(addr.postCode) || null,
+        by:                    txt(addr.city) || null,
+        ordreoverskrift:       txt(o.name),
+        ordretype:             txt((T[o.orderTypeId]||{}).name),
+        ansvarlig_medarbejder: txt((U[o.responsibleUserId]||{}).name),
+        afdeling:              txt((D[o.departmentId]||{}).name),
+        ordrestatus:           stateLabel(o.state),
+        oprettet_dato:         fmtDK(o.created),
+        // opfoelgningsnote udelades bevidst: Minubas API returnerer den ikke, så den eksisterende værdi bevares
+      };
+    }).filter(o => o.ordrenummer);
 
-  } catch (err) {
-    console.error('Minuba sync fejl:', err);
-    return {
-      statusCode: 500,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ error: err.message })
-    };
+    return json(200, { orders: mapped, total: mapped.length, raw_count: orders.entities.length });
+  } catch(err){
+    console.error('Minuba sync fejl:', err.message);
+    return json(500, { error: err.message });
   }
 };
