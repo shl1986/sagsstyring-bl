@@ -25,6 +25,8 @@ function fmtDK(iso){
 }
 const byId = list => Object.fromEntries((list||[]).map(x => [x.id, x]));
 const txt  = v => (v === undefined || v === null) ? '' : String(v).trim();
+const userName = u => !u ? '' : (txt(u.name) || txt(u.fullName) || (txt(u.firstName) + ' ' + txt(u.lastName)).trim() || txt(u.userName) || txt(u.initials));
+const respId   = o => o.responsibleUserId || o.responsibleId || o.userId || (o.responsibleUser && o.responsibleUser.id) || '';
 
 exports.handler = async (event) => {
   if(event.httpMethod !== 'POST') return { statusCode: 405, body: JSON.stringify({ error: 'Method not allowed' }) };
@@ -83,7 +85,7 @@ exports.handler = async (event) => {
       throw new Error('Minuba returnerede 0 ordrer. Kunder: ' + clients.totalCount + ', brugere: ' + users.totalCount +
         '. [A: limit=5] ' + a1 + ' [B: forAllUsers] ' + a2 + ' [C: ingen parametre] ' + a3);
     }
-    const distinctUsers = new Set(orders.entities.map(o => o.responsibleUserId).filter(Boolean)).size;
+    const distinctUsers = new Set(orders.entities.map(respId).filter(Boolean)).size;
 
     const C = byId(clients.entities), A = byId(addresses.entities), U = byId(users.entities),
           D = byId(departments.entities), T = byId(orderTypes.entities);
@@ -100,7 +102,7 @@ exports.handler = async (event) => {
         by:                    txt(addr.city) || null,
         ordreoverskrift:       txt(o.name),
         ordretype:             txt((T[o.orderTypeId]||{}).name),
-        ansvarlig_medarbejder: txt((U[o.responsibleUserId]||{}).name),
+        ansvarlig_medarbejder: userName(U[respId(o)]),
         afdeling:              txt((D[o.departmentId]||{}).name),
         ordrestatus:           stateLabel(o.state),
         oprettet_dato:         fmtDK(o.created),
@@ -110,7 +112,14 @@ exports.handler = async (event) => {
 
     if(!mapped.length) throw new Error('Ingen ordrer kunne læses (mangler orderNumber?). Felter på første ordre: ' + Object.keys(orders.entities[0] || {}).join(', '));
 
-    return json(200, { orders: mapped, total: mapped.length, raw_count: orders.entities.length, distinct_users: distinctUsers, fallback });
+    const stats = {
+      withResponsible: orders.entities.filter(o => respId(o)).length,
+      matchedUsers:    orders.entities.filter(o => U[respId(o)]).length,
+      userKeys:        Object.keys(users.entities[0] || {}).join(','),
+      noAddress:       mapped.filter(o => !o.adresse).length,
+      noClient:        mapped.filter(o => !o.kundenavn).length,
+    };
+    return json(200, { orders: mapped, total: mapped.length, raw_count: orders.entities.length, distinct_users: distinctUsers, fallback, stats });
   } catch(err){
     console.error('Minuba sync fejl:', err.message);
     return json(500, { error: err.message });

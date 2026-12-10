@@ -579,7 +579,7 @@ async function fetchAllExisting(){
   let all = [];
   let offset = 0;
   while(true){
-    const page = await api('/rest/v1/sager?select=ordrenummer,tasks,gantt,beskrivelse,opfoelgning_datoer,ordrestatus&limit=1000&offset='+offset,'GET',null,currentUser.access_token);
+    const page = await api('/rest/v1/sager?select=*&limit=1000&offset='+offset,'GET',null,currentUser.access_token);
     if(!page||!page.length) break;
     all = all.concat(page);
     if(page.length < 1000) break;
@@ -670,8 +670,12 @@ async function syncMinuba(){
       existingBeskMap[r.ordrenummer] = r.beskrivelse || '';
     });
 
+    const KEEP = ['ansvarlig_medarbejder','afdeling','ordretype','kundenavn','kundenummer','adresse','postnr','by','ordreoverskrift','oprettet_dato'];
+    const existingRow = {};
+    (existing||[]).forEach(r => { existingRow[r.ordrenummer] = r; });
     const toUpsert = data.orders.map(r => ({
       ...r,
+      ...Object.fromEntries(KEEP.filter(k => !r[k] && (existingRow[r.ordrenummer]||{})[k]).map(k => [k, existingRow[r.ordrenummer][k]])),
       tasks:      existingMap[r.ordrenummer]     || '[]',
       gantt:      existingGanttMap[r.ordrenummer] || '[]',
       beskrivelse: existingBeskMap[r.ordrenummer] || ''
@@ -704,7 +708,11 @@ async function syncMinuba(){
     }
 
     await loadSager();
-    showSync(`✓ ${data.orders.length} sager hentet fra Minuba (${data.distinct_users||0} ansvarlige)` + (toArchive.length ? ` · ${toArchive.length} arkiveret` : ''), 'ok');
+    const st = data.stats || {};
+    console.log('Minuba-sync', data);
+    showSync(`✓ ${data.orders.length} sager hentet fra Minuba · ansvarlig fundet på ${st.matchedUsers||0} af ${data.orders.length}` +
+      (st.matchedUsers ? '' : ` (bruger-felter: ${st.userKeys||'ingen'}; ordrer med ansvarlig-id: ${st.withResponsible||0})`) +
+      (toArchive.length ? ` · ${toArchive.length} arkiveret` : ''), (st.matchedUsers ? 'ok' : 'err'));
   } catch(e){
     showSync('Fejl: ' + e.message, 'err');
     if(/forbundet/i.test(e.message)) document.getElementById('connectMinubaBtn').style.display = '';
