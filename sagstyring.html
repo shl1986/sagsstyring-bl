@@ -933,6 +933,8 @@ function setSort(col){
   renderTable();
 }
 
+function sortVal(x){ return String(sortCol==='ansvarlig_medarbejder'?ansv(x[sortCol]):(x[sortCol]||'')).toLowerCase(); }
+
 function filteredSager(){
   const q=document.getElementById('searchInput').value.toLowerCase();
   const today0 = new Date(); today0.setHours(0,0,0,0);
@@ -949,10 +951,12 @@ function filteredSager(){
       (s.adresse||'').toLowerCase().includes(q)||
       (s.by||'').toLowerCase().includes(q)||
       (s.ordreoverskrift||'').toLowerCase().includes(q)||
-      (s.ansvarlig_medarbejder||'').toLowerCase().includes(q);
+      (s.ansvarlig_medarbejder||'').toLowerCase().includes(q)||
+      ansv(s.ansvarlig_medarbejder).toLowerCase().includes(q)||
+      (INITIALER_NAVN[ansv(s.ansvarlig_medarbejder)]||'').toLowerCase().includes(q);
     if(!matchSearch) return false;
     if(colFilters.ordretype && s.ordretype!==colFilters.ordretype) return false;
-    if(colFilters.ansvarlig_medarbejder && s.ansvarlig_medarbejder!==colFilters.ansvarlig_medarbejder) return false;
+    if(colFilters.ansvarlig_medarbejder && ansv(s.ansvarlig_medarbejder)!==colFilters.ansvarlig_medarbejder) return false;
     if(Array.isArray(colFilters.ordrestatus) && colFilters.ordrestatus.length > 0 && !colFilters.ordrestatus.includes(s.ordrestatus)) return false;
     if(!Array.isArray(colFilters.ordrestatus) && colFilters.ordrestatus && s.ordrestatus!==colFilters.ordrestatus) return false;
     const isArk = (s.ordrestatus||'').toLowerCase()==='arkiveret';
@@ -987,7 +991,7 @@ function filteredSager(){
           const ad=loebetidDays(a[sortCol]),bd=loebetidDays(b[sortCol]);
           return((ad<0?-1:ad)-(bd<0?-1:bd))*-sortDir;
         }
-        return String(a[sortCol]||'').toLowerCase().localeCompare(String(b[sortCol]||'').toLowerCase(),'da')*sortDir;
+        return sortVal(a).localeCompare(sortVal(b),'da')*sortDir;
       });
     }
     const out=[...pinned,...normal]; out._pinnedCount=pinned.length; return out;
@@ -999,7 +1003,7 @@ function filteredSager(){
         const ad=loebetidDays(a[sortCol]),bd=loebetidDays(b[sortCol]);
         return((ad<0?-1:ad)-(bd<0?-1:bd))*-sortDir;
       }
-      return String(a[sortCol]||'').toLowerCase().localeCompare(String(b[sortCol]||'').toLowerCase(),'da')*sortDir;
+      return sortVal(a).localeCompare(sortVal(b),'da')*sortDir;
     });
   }
   return result;
@@ -1084,7 +1088,7 @@ function populateColFilters(){
     const prev=el.value||cur;
     el.innerHTML='<option value="">'+el.options[0].text+'</option>'+[...new Set(arr.filter(Boolean))].sort().map(v=>`<option value="${v}"${v===prev?' selected':''}>${v}</option>`).join('');
   };
-  sel('filterAnsvarlig',sager.map(s=>s.ansvarlig_medarbejder),colFilters.ansvarlig_medarbejder);
+  sel('filterAnsvarlig',sager.map(s=>ansv(s.ansvarlig_medarbejder)),colFilters.ansvarlig_medarbejder);
   sel('filterStatus',sager.map(s=>s.ordrestatus),colFilters.ordrestatus);
 }
 
@@ -1190,6 +1194,15 @@ const MEDARBEJDER_EMAIL = {
 const EMAIL_NAVN = Object.fromEntries(Object.entries(MEDARBEJDER_EMAIL).map(([n,e])=>[e,n]));
 const EMAIL_INITIALER = Object.fromEntries(Object.entries(MEDARBEJDER_EMAIL).map(([n,e])=>[e,INITIALER[n]||n]));
 function toInitialer(navn){ return INITIALER[navn] || navn; }
+// Samme person kan stå som fulde navn (gamle rækker) eller initialer (Minuba).
+// Alt sammenlignes og vises som initialer.
+const INITIALER_ALIAS = { 'Simon Hulsrøj Larsen':'SHL' };
+function ansv(v){
+  v = String(v||'').trim();
+  if(!v) return '';
+  return INITIALER[v] || INITIALER_ALIAS[v] || (v.length<=4 ? v.toUpperCase() : v);
+}
+const INITIALER_NAVN = Object.fromEntries(Object.entries(INITIALER).map(([n,i])=>[i,n]));
 function emailToInitialer(email){ return EMAIL_INITIALER[email] || email; }
 
 const DEFAULT_TASKS = [
@@ -1315,7 +1328,7 @@ function renderTable(){
       <td><strong>${esc(s.kundenavn)}</strong>${taskBadge(tList)}</td>
       <td title="${esc(s.adresse)}${s.postnr||s.by ? ', '+esc(s.postnr)+' '+esc(s.by) : ''}" style="cursor:default">${esc(s.adresse)}</td>
 
-      <td title="${esc(s.ansvarlig_medarbejder)}">${esc(toInitialer(s.ansvarlig_medarbejder))}</td>
+      <td title="${esc(INITIALER_NAVN[ansv(s.ansvarlig_medarbejder)]||s.ansvarlig_medarbejder)}">${esc(ansv(s.ansvarlig_medarbejder))}</td>
       <td><span class="status-badge ${statusClass(s.ordrestatus)}">${esc(s.ordrestatus)}</span></td>
       <td onclick="event.stopPropagation()">${fagDropdown(s.ordrenummer, s.fag)}</td>
       <td onclick="event.stopPropagation()">${ivaStatusDropdown(s.ordrenummer, s.iva_status||'')}</td>
@@ -1385,7 +1398,7 @@ function detailRow(s,tList){
                 <div class="info-row"><span class="info-label">Overskrift</span><span class="info-val">${esc(s.ordreoverskrift)}</span></div>
                 <div class="info-row"><span class="info-label">Type</span><span class="info-val">${esc(s.ordretype)}</span></div>
                 <div class="info-row"><span class="info-label">Afdeling</span><span class="info-val">${esc(s.afdeling)}</span></div>
-                <div class="info-row"><span class="info-label">Ansvarlig</span><span class="info-val">${esc(s.ansvarlig_medarbejder)}</span></div>
+                <div class="info-row"><span class="info-label">Ansvarlig</span><span class="info-val">${esc(ansv(s.ansvarlig_medarbejder))}${INITIALER_NAVN[ansv(s.ansvarlig_medarbejder)]?' – '+esc(INITIALER_NAVN[ansv(s.ansvarlig_medarbejder)]):''}</span></div>
                 <div class="info-row"><span class="info-label">Status</span><span class="info-val">${esc(s.ordrestatus)}</span></div>
                 <div class="info-row"><span class="info-label">Fag</span><span class="info-val">${esc(s.fag||'—')}</span></div>
                 ${s.opfoelgningsnote?`<div class="info-row"><span class="info-label">Opfølgning</span><span class="info-val" style="font-style:italic">${esc(s.opfoelgningsnote)}</span></div>`:''}
