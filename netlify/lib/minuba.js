@@ -162,4 +162,4 @@ async function requireAdmin(authHeader){
   return rows[0] && rows[0].role === 'admin';
 }
 
-module.exports = { REDIRECT_URI, SCOPE, authorizeUrl, checkState, exchangeCode, saveTokens, getAccessToken, fetchAll, requireUser, requireAdmin };
+module.exports = { REDIRECT_URI, SCOPE, authorizeUrl, checkState, exchangeCode, saveTokens, getAccessToken, apiGet, fetchAll, requireUser, requireAdmin };

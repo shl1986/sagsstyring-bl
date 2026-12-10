@@ -1,6 +1,6 @@
 // Henter ordrer fra Minuba (OAuth, skrivebeskyttet) og returnerer dem i sagsstyringens format.
 // Selve skrivningen til databasen sker i browseren, som før.
-const { getAccessToken, fetchAll, requireUser, requireAdmin } = require('../lib/minuba');
+const { getAccessToken, apiGet, fetchAll, requireUser, requireAdmin } = require('../lib/minuba');
 
 // Minubas state -> den status sagsstyringen kender fra CSV-eksporten.
 // Bemærk: Minuba returnerer som standard IKKE lukkede og afviste ordrer.
@@ -67,9 +67,21 @@ exports.handler = async (event) => {
       if(plain.entities.length){ orders = plain; fallback = true; }
     }
     if(!orders.entities.length){
+      // Fejlfinding: vis hvad Minuba rent faktisk svarer på tre forskellige kald
+      const dbg = async q => {
+        try {
+          const d = await apiGet('/1/Order', q, token);
+          return 'totalCount=' + d.totalCount + ', entities=' + (d.entities || []).length +
+                 ', nøgler=' + Object.keys(d).join('/') + ', svar=' + JSON.stringify(d).slice(0, 300);
+        } catch(e){ return 'fejl: ' + String(e.message).slice(0, 250); }
+      };
+      const [a1, a2, a3] = await Promise.all([
+        dbg({ limit: 5, start: 0 }),
+        dbg({ limit: 5, start: 0, forAllUsers: 'true' }),
+        dbg({}),
+      ]);
       throw new Error('Minuba returnerede 0 ordrer. Kunder: ' + clients.totalCount + ', brugere: ' + users.totalCount +
-        ', afdelinger: ' + departments.totalCount + ', ordretyper: ' + orderTypes.totalCount +
-        '. Synkronisering stoppet for at undgå at arkivere alt.');
+        '. [A: limit=5] ' + a1 + ' [B: forAllUsers] ' + a2 + ' [C: ingen parametre] ' + a3);
     }
     const distinctUsers = new Set(orders.entities.map(o => o.responsibleUserId).filter(Boolean)).size;
 
