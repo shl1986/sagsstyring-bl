@@ -106,7 +106,7 @@ async function loadTokens(){
 // Giver et gyldigt access token (fornyer automatisk via refresh token)
 async function getAccessToken(){
   const row = await loadTokens();
-  if(!row || !row.refresh_token) throw new Error('Minuba er ikke forbundet endnu – tryk "Forbind til Minuba" i Brugerstyring');
+  if(!row || !row.refresh_token) throw new Error('Minuba er ikke forbundet endnu – tryk "Forbind til Minuba"');
   if(row.access_token && new Date(row.expires_at).getTime() > Date.now() + 60 * 1000) return row.access_token;
   const t = await refresh(row.refresh_token);
   await saveTokens(t, row.refresh_token);

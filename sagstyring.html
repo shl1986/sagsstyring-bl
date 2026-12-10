@@ -315,6 +315,8 @@ td.num{color:var(--muted);font-size:0.78rem}
             <span class="drop-title" style="font-size:0.82rem;margin:0">Upload Minuba-overblik</span>
             <span class="drop-sub" style="font-size:0.75rem">.xlsx · .csv</span>
           </div>
+          <button class="btn btn-primary" id="syncMinubaBtn" onclick="syncMinuba()" style="padding:8px 14px;font-size:0.82rem">Synk fra Minuba</button>
+          <button class="btn" id="connectMinubaBtn" onclick="connectMinuba()" style="display:none;padding:8px 14px;font-size:0.82rem;border:1px solid var(--border);background:none">Forbind til Minuba</button>
 
         </div>
         <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none">
@@ -529,6 +531,7 @@ async function startApp(){
 
   if(currentRole === 'admin'){
     document.getElementById('adminTab').style.display = 'block';
+    document.getElementById('connectMinubaBtn').style.display = '';
   }
 
   await loadMedarbejdere();
@@ -704,6 +707,7 @@ async function syncMinuba(){
     showSync(`✓ ${data.orders.length} sager hentet fra Minuba` + (toArchive.length ? ` · ${toArchive.length} arkiveret` : ''), 'ok');
   } catch(e){
     showSync('Fejl: ' + e.message, 'err');
+    if(/forbundet/i.test(e.message)) document.getElementById('connectMinubaBtn').style.display = '';
     console.error(e);
   }
 }
@@ -1938,6 +1942,7 @@ async function loadUsers(){
 async function connectMinuba(){
   const out = document.getElementById('minubaConnectResult');
   out.style.display = 'block'; out.style.color = 'var(--muted)'; out.textContent = 'Sender dig videre til Minuba...';
+  showSync('Sender dig videre til Minuba...', 'ok');
   try {
     const r = await fetch('/.netlify/functions/minuba-connect', {
       method: 'POST',
@@ -1948,6 +1953,7 @@ async function connectMinuba(){
     window.top.location.href = d.url;
   } catch(e){
     out.style.color = 'var(--red)'; out.textContent = 'Fejl: ' + e.message;
+    showSync('Fejl: ' + e.message, 'err');
   }
 }
 
