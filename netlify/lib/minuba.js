@@ -125,17 +125,26 @@ async function apiGet(path, query, token){
   return data;
 }
 
+// Minuba lægger listen under forskellige nøgler (fx "orders", "clients"), ikke altid "entities".
+function listOf(d){
+  if(Array.isArray(d.entities)) return d.entities;
+  for(const k of Object.keys(d)){
+    if(k !== 'errors' && Array.isArray(d[k])) return d[k];
+  }
+  return [];
+}
+
 // Henter alle sider. Første kald giver totalCount, resten hentes 4 ad gangen.
 async function fetchAll(path, query, token){
   const limit = 1000;
   const first = await apiGet(path, { ...(query||{}), limit, start: 0 }, token);
-  let all = first.entities || [];
+  let all = listOf(first);
   const total = typeof first.totalCount === 'number' ? first.totalCount : all.length;
   const starts = [];
   for(let st = limit; st < total; st += limit) starts.push(st);
   for(let i = 0; i < starts.length; i += 4){
     const pages = await Promise.all(starts.slice(i, i + 4).map(st => apiGet(path, { ...(query||{}), limit, start: st }, token)));
-    pages.forEach(pg => { all = all.concat(pg.entities || []); });
+    pages.forEach(pg => { all = all.concat(listOf(pg)); });
   }
   return { entities: all, totalCount: total };
 }

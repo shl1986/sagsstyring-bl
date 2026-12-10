@@ -108,6 +108,8 @@ exports.handler = async (event) => {
       };
     }).filter(o => o.ordrenummer);
 
+    if(!mapped.length) throw new Error('Ingen ordrer kunne læses (mangler orderNumber?). Felter på første ordre: ' + Object.keys(orders.entities[0] || {}).join(', '));
+
     return json(200, { orders: mapped, total: mapped.length, raw_count: orders.entities.length, distinct_users: distinctUsers, fallback });
   } catch(err){
     console.error('Minuba sync fejl:', err.message);
