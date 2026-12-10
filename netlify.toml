@@ -7,3 +7,7 @@
 
 [functions."opfoelgning-reminder"]
   schedule = "0 3 * * *"
+
+# Hver halve time (UTC 04-17 dækker kl. 06-18 dansk tid både sommer og vinter). Funktionen springer selv over uden for 06-18 og i weekender.
+[functions."minuba-auto-sync"]
+  schedule = "0,30 4-17 * * 1-5"

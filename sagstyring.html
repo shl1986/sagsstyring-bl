@@ -328,6 +328,7 @@ td.num{color:var(--muted);font-size:0.78rem}
           <button class="tab active" onclick="setFilter('alle',this)">Alle</button>
           <button class="tab" onclick="setFilter('forfaldne',this)">📌 Forfaldne</button>
           <button class="tab" onclick="setFilter('snart',this)">⏰ Snart forfaldende</button>
+          <button class="tab" id="arkivBtn" onclick="setFilter('arkiv',this)">🗄 Arkiverede</button>
         </div>
       </div>
       <div id="snarligPanel" style="display:none;background:var(--surface);border:1px solid var(--border);border-left:3px solid #ca8a04;border-radius:var(--radius);padding:14px 18px;margin-bottom:1rem">
@@ -522,6 +523,7 @@ async function startApp(){
 
   await loadMedarbejdere();
   await loadSager();
+  loadSyncStatus();
   setupUpload();
 }
 
@@ -572,6 +574,24 @@ async function fetchAllExisting(){
     offset += 1000;
   }
   return all;
+}
+
+async function loadSyncStatus(){
+  try {
+    const r = await api('/rest/v1/minuba_sync_status?id=eq.1&select=*','GET',null,currentUser.access_token);
+    const x = r && r[0], el = document.getElementById('lastSync');
+    if(!x || !el || !x.last_sync) return;
+    const d = new Date(x.last_sync), now = new Date();
+    const hm = d.toLocaleTimeString('da-DK',{hour:'2-digit',minute:'2-digit'});
+    const when = d.toDateString()===now.toDateString() ? 'kl. '+hm : d.toLocaleDateString('da-DK',{day:'numeric',month:'numeric'})+' kl. '+hm;
+    if(x.ok === false){
+      el.textContent = '⚠ Sidste automatiske synk fejlede ' + when;
+      el.style.color = 'var(--red)';
+    } else {
+      el.textContent = 'Sidst hentet ' + when + ' · ' + x.orders + ' sager';
+    }
+    el.title = x.message || '';
+  } catch(e){ /* tabellen findes måske ikke endnu */ }
 }
 
 async function loadSager(){
@@ -895,6 +915,7 @@ function setFilter(f,btn){
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
   btn.classList.add('active');
   renderTable();
+  renderStats();
 }
 
 function applyColFilter(col,val){
@@ -934,7 +955,10 @@ function filteredSager(){
     if(colFilters.ansvarlig_medarbejder && s.ansvarlig_medarbejder!==colFilters.ansvarlig_medarbejder) return false;
     if(Array.isArray(colFilters.ordrestatus) && colFilters.ordrestatus.length > 0 && !colFilters.ordrestatus.includes(s.ordrestatus)) return false;
     if(!Array.isArray(colFilters.ordrestatus) && colFilters.ordrestatus && s.ordrestatus!==colFilters.ordrestatus) return false;
-    if((s.ordrestatus||'').toLowerCase()==='arkiveret'){
+    const isArk = (s.ordrestatus||'').toLowerCase()==='arkiveret';
+    if(activeFilter==='arkiv'){
+      if(!isArk) return false;
+    } else if(isArk){
       const sel = Array.isArray(colFilters.ordrestatus) ? colFilters.ordrestatus : [colFilters.ordrestatus];
       if(!sel.includes('Arkiveret')) return false;
     }
@@ -983,6 +1007,15 @@ function filteredSager(){
 
 // ── STATS ──────────────────────────────────────────────────────────────────
 function renderStats(){
+  const arkivBtn = document.getElementById('arkivBtn');
+  if(arkivBtn){
+    const n = sager.filter(s=>(s.ordrestatus||'').toLowerCase()==='arkiveret').length;
+    arkivBtn.textContent = '🗄 Arkiverede' + (n ? ' ('+n+')' : '');
+  }
+  if(activeFilter==='arkiv'){
+    document.getElementById('statsBar').innerHTML = `<div class="stat-pill"><strong>${filteredSager().length}</strong> arkiverede sager</div>`;
+    return;
+  }
   const filtered = filteredSager().filter(s=>(s.ordrestatus||'').toLowerCase()!=='arkiveret');
   const total   = filtered.length;
   const tilbud  = filtered.filter(s=>(s.ordrestatus||'').toLowerCase()==='tilbud').length;
