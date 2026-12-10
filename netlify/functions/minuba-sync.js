@@ -23,9 +23,11 @@ function fmtDK(iso){
   const p = Object.fromEntries(dkFmt.formatToParts(d).map(x => [x.type, x.value]));
   return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
 }
-const byId = list => Object.fromEntries((list||[]).map(x => [x.id, x]));
+// Id'er sammenlignes uden store/små bogstaver og tuborgklammer (Minuba er ikke ens på tværs af lister)
+const norm = id => String(id || '').toLowerCase().replace(/[{}\s]/g, '');
+const byId = list => Object.fromEntries((list||[]).map(x => [norm(x.id), x]));
 const txt  = v => (v === undefined || v === null) ? '' : String(v).trim();
-const userName = u => !u ? '' : (txt(u.name) || txt(u.fullName) || (txt(u.firstName) + ' ' + txt(u.lastName)).trim() || txt(u.userName) || txt(u.initials));
+const userName = u => !u ? '' : (txt(u.initials) || txt(u.name) || txt(u.fullName) || (txt(u.firstName) + ' ' + txt(u.lastName)).trim() || txt(u.userName) || txt(u.initials));
 const respId   = o => o.responsibleUserId || o.responsibleId || o.userId || (o.responsibleUser && o.responsibleUser.id) || '';
 
 exports.handler = async (event) => {
@@ -91,8 +93,8 @@ exports.handler = async (event) => {
           D = byId(departments.entities), T = byId(orderTypes.entities);
 
     const mapped = orders.entities.map(o => {
-      const client = o.client || C[o.clientId] || {};
-      const addr   = o.deliveryAddress || A[o.deliveryAddressId] || o.contactAddress || A[o.contactAddressId] || {};
+      const client = o.client || C[norm(o.clientId)] || {};
+      const addr   = o.deliveryAddress || A[norm(o.deliveryAddressId)] || o.contactAddress || A[norm(o.contactAddressId)] || {};
       return {
         ordrenummer:           txt(o.orderNumber),
         kundenummer:           txt(client.clientNumber),
@@ -101,9 +103,9 @@ exports.handler = async (event) => {
         postnr:                txt(addr.postCode) || null,
         by:                    txt(addr.city) || null,
         ordreoverskrift:       txt(o.name),
-        ordretype:             txt((T[o.orderTypeId]||{}).name),
-        ansvarlig_medarbejder: userName(U[respId(o)]),
-        afdeling:              txt((D[o.departmentId]||{}).name),
+        ordretype:             txt((T[norm(o.orderTypeId)]||{}).name),
+        ansvarlig_medarbejder: userName(U[norm(respId(o))]),
+        afdeling:              txt((D[norm(o.departmentId)]||{}).name),
         ordrestatus:           stateLabel(o.state),
         oprettet_dato:         fmtDK(o.created),
         // opfoelgningsnote udelades bevidst: Minubas API returnerer den ikke, så den eksisterende værdi bevares
@@ -114,8 +116,11 @@ exports.handler = async (event) => {
 
     const stats = {
       withResponsible: orders.entities.filter(o => respId(o)).length,
-      matchedUsers:    orders.entities.filter(o => U[respId(o)]).length,
+      matchedUsers:    orders.entities.filter(o => U[norm(respId(o))]).length,
       userKeys:        Object.keys(users.entities[0] || {}).join(','),
+      sampleRespId:    String((orders.entities.find(o => respId(o)) || {}).responsibleUserId || '').slice(0, 40),
+      sampleUserId:    String((users.entities[0] || {}).id || '').slice(0, 40),
+      matchedClients:  orders.entities.filter(o => C[norm(o.clientId)]).length,
       noAddress:       mapped.filter(o => !o.adresse).length,
       noClient:        mapped.filter(o => !o.kundenavn).length,
     };

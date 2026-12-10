@@ -711,7 +711,7 @@ async function syncMinuba(){
     const st = data.stats || {};
     console.log('Minuba-sync', data);
     showSync(`✓ ${data.orders.length} sager hentet fra Minuba · ansvarlig fundet på ${st.matchedUsers||0} af ${data.orders.length}` +
-      (st.matchedUsers ? '' : ` (bruger-felter: ${st.userKeys||'ingen'}; ordrer med ansvarlig-id: ${st.withResponsible||0})`) +
+      (st.matchedUsers ? '' : ` (ansvarlig-id: ${st.sampleRespId}; bruger-id: ${st.sampleUserId})`) + ` · kunder fundet på ${st.matchedClients||0}` +
       (toArchive.length ? ` · ${toArchive.length} arkiveret` : ''), (st.matchedUsers ? 'ok' : 'err'));
   } catch(e){
     showSync('Fejl: ' + e.message, 'err');
