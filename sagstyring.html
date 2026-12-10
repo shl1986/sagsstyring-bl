@@ -1196,11 +1196,17 @@ const EMAIL_INITIALER = Object.fromEntries(Object.entries(MEDARBEJDER_EMAIL).map
 function toInitialer(navn){ return INITIALER[navn] || navn; }
 // Samme person kan stå som fulde navn (gamle rækker) eller initialer (Minuba).
 // Alt sammenlignes og vises som initialer.
-const INITIALER_ALIAS = { 'Simon Hulsrøj Larsen':'SHL' };
+// Minubas initialer og alternative navne -> sagsstyringens initialer
+const INITIALER_ALIAS = {
+  'BSO':'BS',   // Bjarke Sørensen
+  'BBL':'BL',   // Bjarne Brødsgaard Larsen
+  'Simon Hulsrøj Larsen':'SHL'
+};
 function ansv(v){
   v = String(v||'').trim();
   if(!v) return '';
-  return INITIALER[v] || INITIALER_ALIAS[v] || (v.length<=4 ? v.toUpperCase() : v);
+  const u = v.toUpperCase();
+  return INITIALER[v] || INITIALER_ALIAS[v] || INITIALER_ALIAS[u] || (v.length<=4 ? u : v);
 }
 const INITIALER_NAVN = Object.fromEntries(Object.entries(INITIALER).map(([n,i])=>[i,n]));
 function emailToInitialer(email){ return EMAIL_INITIALER[email] || email; }
