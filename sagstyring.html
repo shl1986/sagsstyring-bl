@@ -704,7 +704,7 @@ async function syncMinuba(){
     }
 
     await loadSager();
-    showSync(`✓ ${data.orders.length} sager hentet fra Minuba` + (toArchive.length ? ` · ${toArchive.length} arkiveret` : ''), 'ok');
+    showSync(`✓ ${data.orders.length} sager hentet fra Minuba (${data.distinct_users||0} ansvarlige)` + (toArchive.length ? ` · ${toArchive.length} arkiveret` : ''), 'ok');
   } catch(e){
     showSync('Fejl: ' + e.message, 'err');
     if(/forbundet/i.test(e.message)) document.getElementById('connectMinubaBtn').style.display = '';

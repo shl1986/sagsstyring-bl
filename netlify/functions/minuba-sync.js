@@ -35,7 +35,7 @@ exports.handler = async (event) => {
     let body = {}; try { body = JSON.parse(event.body || '{}'); } catch(e){}
 
     const token = await getAccessToken();
-    const [orders, clients, addresses, users, departments, orderTypes] = await Promise.all([
+    let [orders, clients, addresses, users, departments, orderTypes] = await Promise.all([
       fetchAll('/1/Order',     { forAllUsers: 'true' }, token),
       fetchAll('/1/Client',    {}, token),
       fetchAll('/1/Address',   { includeDeleted: 'true' }, token),
@@ -58,14 +58,20 @@ exports.handler = async (event) => {
       });
     }
 
+    // Giver forAllUsers=true en tom liste, prøver vi uden. Antal forskellige ansvarlige vises i svaret,
+    // så man kan se om det er alles ordrer eller kun én brugers.
+    let fallback = false;
     if(!orders.entities.length){
-      // Fejlfinding: tæl også ordrer uden forAllUsers, så vi kan se hvorfor listen er tom
-      let alt;
-      try { alt = (await fetchAll('/1/Order', {}, token)).totalCount; } catch(e){ alt = 'fejl ' + String(e.message).slice(0, 120); }
+      let plain = { entities: [], totalCount: 0 };
+      try { plain = await fetchAll('/1/Order', {}, token); } catch(e){}
+      if(plain.entities.length){ orders = plain; fallback = true; }
+    }
+    if(!orders.entities.length){
       throw new Error('Minuba returnerede 0 ordrer. Kunder: ' + clients.totalCount + ', brugere: ' + users.totalCount +
         ', afdelinger: ' + departments.totalCount + ', ordretyper: ' + orderTypes.totalCount +
-        ', ordrer uden forAllUsers: ' + alt + '. Synkronisering stoppet for at undgå at arkivere alt.');
+        '. Synkronisering stoppet for at undgå at arkivere alt.');
     }
+    const distinctUsers = new Set(orders.entities.map(o => o.responsibleUserId).filter(Boolean)).size;
 
     const C = byId(clients.entities), A = byId(addresses.entities), U = byId(users.entities),
           D = byId(departments.entities), T = byId(orderTypes.entities);
@@ -90,7 +96,7 @@ exports.handler = async (event) => {
       };
     }).filter(o => o.ordrenummer);
 
-    return json(200, { orders: mapped, total: mapped.length, raw_count: orders.entities.length });
+    return json(200, { orders: mapped, total: mapped.length, raw_count: orders.entities.length, distinct_users: distinctUsers, fallback });
   } catch(err){
     console.error('Minuba sync fejl:', err.message);
     return json(500, { error: err.message });
