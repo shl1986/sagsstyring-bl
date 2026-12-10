@@ -889,7 +889,7 @@ Klik OK for at fortsætte, eller Annullér for at stoppe.`;
 function showSync(msg,type){
   const el=document.getElementById('syncResult');
   el.textContent=msg; el.className='sync-result '+type; el.style.display='block';
-  setTimeout(()=>el.style.display='none',6000);
+  setTimeout(()=>el.style.display='none', type==='err' ? 30000 : 6000);
 }
 
 // ── FILTERS & SORT ─────────────────────────────────────────────────────────

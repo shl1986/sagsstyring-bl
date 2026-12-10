@@ -58,7 +58,14 @@ exports.handler = async (event) => {
       });
     }
 
-    if(!orders.entities.length) throw new Error('Minuba returnerede 0 ordrer – synkronisering stoppet for at undgå at arkivere alt');
+    if(!orders.entities.length){
+      // Fejlfinding: tæl også ordrer uden forAllUsers, så vi kan se hvorfor listen er tom
+      let alt;
+      try { alt = (await fetchAll('/1/Order', {}, token)).totalCount; } catch(e){ alt = 'fejl ' + String(e.message).slice(0, 120); }
+      throw new Error('Minuba returnerede 0 ordrer. Kunder: ' + clients.totalCount + ', brugere: ' + users.totalCount +
+        ', afdelinger: ' + departments.totalCount + ', ordretyper: ' + orderTypes.totalCount +
+        ', ordrer uden forAllUsers: ' + alt + '. Synkronisering stoppet for at undgå at arkivere alt.');
+    }
 
     const C = byId(clients.entities), A = byId(addresses.entities), U = byId(users.entities),
           D = byId(departments.entities), T = byId(orderTypes.entities);
