@@ -352,18 +352,31 @@ function showApp(){
 }
 
 // ── Sidebar toggle ──
+// Menuen lukker først, når musen har været væk i et øjeblik, så den ikke
+// forsvinder, hvis man er hurtig med musen.
+const SIDEBAR_CLOSE_DELAY = 700; // millisekunder
 let sidebarOpen = false;
+let sidebarCloseTimer = null;
+function cancelSidebarClose(){
+  if(sidebarCloseTimer){ clearTimeout(sidebarCloseTimer); sidebarCloseTimer = null; }
+}
 function toggleSidebar(){
+  cancelSidebarClose();
   sidebarOpen = !sidebarOpen;
   document.getElementById('sidebar').classList.toggle('collapsed', !sidebarOpen);
 }
 function openSidebar(){
+  cancelSidebarClose();
   sidebarOpen = true;
   document.getElementById('sidebar').classList.remove('collapsed');
 }
 function closeSidebar(){
-  sidebarOpen = false;
-  document.getElementById('sidebar').classList.add('collapsed');
+  cancelSidebarClose();
+  sidebarCloseTimer = setTimeout(()=>{
+    sidebarCloseTimer = null;
+    sidebarOpen = false;
+    document.getElementById('sidebar').classList.add('collapsed');
+  }, SIDEBAR_CLOSE_DELAY);
 }
 
 // ── Menu ──
@@ -482,8 +495,6 @@ async function loadDashboard(){
     let totalMine = 0;
 
     sager.forEach(sag => {
-      // Spring arkiverede sager over — samme som sagstyringen gør
-      if((sag.ordrestatus||'').toLowerCase()==='arkiveret') return;
       let tasks = [];
       try{ tasks = JSON.parse(sag.tasks||'[]'); }catch(e){ tasks=[]; }
       if(!Array.isArray(tasks)) tasks=[];
